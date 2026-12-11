@@ -80,7 +80,8 @@ const hoy = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.
 const fmtF = s => s ? s.split("-").reverse().join("/") : "";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-let cfg = get("cfg", { token: "", gkey: "", gmodel: "gemini-2.5-flash", demo: false });
+const CFG0 = { token: "", ia: "gemini", gkey: "", gmodel: "gemini-2.5-flash", ckey: "", cmodel: "claude-opus-5-5", demo: false };
+let cfg = { ...CFG0, ...get("cfg", {}) };
 let S = { scr: "home", photo: null, photoBlob: null, matches: [], sel: null, form: null, err: "", busy: "", lastCode: "", done: null };
 let DATA = { productos: [], proveedores: [], ultima: {}, loadedAt: 0 };
 
@@ -168,15 +169,39 @@ async function achicar(file) {
 }
 async function leerEtiqueta(blob) {
   if (cfg.demo) { await sleep(1200); return { marca: "LENOVO", modelo: "V14 G4 IRU", part_number: "83A000DEMO", procesador: "i7-13620H", memoria: "16 GB", disco: "512 GB SSD", pantalla: "14", codigos: [] }; }
+  if (cfg.ia === "claude") return leerConClaude(blob);
   if (!cfg.gkey) throw new Error("Falta la clave de IA en Configuración.");
-  const prompt = 'Sos un asistente de depósito. Mirá la foto de la etiqueta o caja de una notebook / mini PC / PC y devolvé SOLO un JSON con estas claves: {"marca":"","modelo":"","part_number":"","procesador":"","memoria":"","disco":"","pantalla":"","serial":"","codigos":[]} . "modelo" es el nombre comercial (ej: "IdeaPad Slim 3 15IAH8", "V14 G4 IRU"). "part_number" es el P/N, MTM o Product No. "codigos" son los números que veas bajo códigos de barra. Si un dato no se ve, dejalo vacío. No inventes.';
+  const prompt = PROMPT;
   const body = { contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: "image/jpeg", data: await blobToB64(blob) } }] }], generationConfig: { responseMimeType: "application/json", temperature: 0 } };
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.gmodel || "gemini-2.5-flash")}:generateContent?key=${encodeURIComponent(cfg.gkey)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error("La IA no respondió: " + (j?.error?.message || ("HTTP " + r.status)));
   const txt = j?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "{}";
-  try { return JSON.parse(txt.replace(/^```json|```$/g, "").trim()); } catch (e) { return { texto: txt }; }
+  return parseJSON(txt);
 }
+function parseJSON(txt) {
+  const m = String(txt).match(/\{[\s\S]*\}/);
+  try { return JSON.parse(m ? m[0] : txt); } catch (e) { return { texto: txt }; }
+}
+async function leerConClaude(blob) {
+  if (!cfg.ckey) throw new Error("Falta la clave de Claude en Configuración.");
+  const body = {
+    model: cfg.cmodel || "claude-opus-5-5", max_tokens: 4000,
+    output_config: { effort: "low" }, fallbacks: "default",
+    messages: [{ role: "user", content: [
+      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: await blobToB64(blob) } },
+      { type: "text", text: PROMPT } ] }]
+  };
+  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: {
+    "content-type": "application/json", "x-api-key": cfg.ckey, "anthropic-version": "2023-06-01",
+    "anthropic-beta": "server-side-fallback-2026-07-01", "anthropic-dangerous-direct-browser-access": "true" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error("Claude no respondió: " + (j?.error?.message || ("HTTP " + r.status)));
+  if (j.stop_reason === "refusal") throw new Error("Claude no pudo leer esta foto. Probá con otra o buscá el modelo a mano.");
+  const txt = (j.content || []).filter(b => b.type === "text").map(b => b.text).join("");
+  return parseJSON(txt || "{}");
+}
+const PROMPT = 'Sos un asistente de depósito. Mirá la foto de la etiqueta o caja de una notebook / mini PC / PC y devolvé SOLO un JSON (sin texto extra) con estas claves: {"marca":"","modelo":"","part_number":"","procesador":"","memoria":"","disco":"","pantalla":"","serial":"","codigos":[]} . "modelo" es el nombre comercial (ej: "IdeaPad Slim 3 15IAH8", "V14 G4 IRU"). "part_number" es el P/N, MTM o Product No (no el número de serie). "codigos" son los números que veas bajo códigos de barra. Si un dato no se ve, dejalo vacío. No inventes.';
 
 /* ===== Códigos de barra aprendidos (se guardan en este dispositivo, no en Airtable) ===== */
 const codigos = () => get("codigos", {});
@@ -204,8 +229,13 @@ function view() {
     return `<div class="card"><b>Conexión con Airtable</b>
       <p class="muted">Usá tu propio token de Airtable (lo creás en airtable.com/create/tokens con permisos <b>data.records:read</b> y <b>data.records:write</b>, solo para la base SNOTEPRO). Queda guardado únicamente en este dispositivo.</p>
       <label for="c-token">Token de Airtable</label><input id="c-token" type="text" class="secret" name="at-token-field" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore value="${esc(cfg.token)}" placeholder="pat...">
-      <label for="c-gkey">Clave de IA (Google Gemini) para leer fotos</label><input id="c-gkey" type="text" class="secret" name="ia-key-field" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore value="${esc(cfg.gkey)}" placeholder="AIza...">
-      <label for="c-gmodel">Modelo de IA</label><input id="c-gmodel" type="text" value="${esc(cfg.gmodel)}">
+      <label for="c-ia">IA para leer las fotos</label><select id="c-ia"><option value="gemini"${cfg.ia !== "claude" ? " selected" : ""}>Google Gemini (gratis con límites)</option><option value="claude"${cfg.ia === "claude" ? " selected" : ""}>Claude (pago por uso, más precisa)</option></select>
+      <div id="box-gemini" class="${cfg.ia === "claude" ? "hide" : ""}">
+      <label for="c-gkey">Clave de Google Gemini (aistudio.google.com)</label><input id="c-gkey" type="text" class="secret" name="ia-key-field" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore value="${esc(cfg.gkey)}" placeholder="AIza...">
+      <label for="c-gmodel">Modelo de Gemini</label><input id="c-gmodel" type="text" value="${esc(cfg.gmodel)}"></div>
+      <div id="box-claude" class="${cfg.ia === "claude" ? "" : "hide"}">
+      <label for="c-ckey">Clave de Claude (console.anthropic.com)</label><input id="c-ckey" type="text" class="secret" name="cl-key-field" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore value="${esc(cfg.ckey)}" placeholder="sk-ant-...">
+      <label for="c-cmodel">Modelo de Claude</label><input id="c-cmodel" type="text" value="${esc(cfg.cmodel)}"></div>
       ${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ""}
       <button class="btn" data-act="guardar" ${S.busy ? "disabled" : ""}>${S.busy ? `<span class="spin"></span>${esc(S.busy)}` : "Guardar y conectar"}</button>
       <button class="btn sec" data-act="demo">Probar en modo demostración</button></div>
@@ -366,7 +396,9 @@ function mostrarBusqueda(inputId, outId) {
 }
 
 async function guardarConfig() {
-  cfg.token = $("c-token").value.trim(); cfg.gkey = $("c-gkey").value.trim(); cfg.gmodel = $("c-gmodel").value.trim() || "gemini-2.5-flash"; cfg.demo = false;
+  cfg.token = $("c-token").value.trim(); cfg.ia = $("c-ia").value;
+  cfg.gkey = $("c-gkey").value.trim(); cfg.gmodel = $("c-gmodel").value.trim() || CFG0.gmodel;
+  cfg.ckey = $("c-ckey").value.trim(); cfg.cmodel = $("c-cmodel").value.trim() || CFG0.cmodel; cfg.demo = false;
   if (!cfg.token) { S.err = "Pegá tu token de Airtable."; render(); return; }
   set("cfg", cfg); S.err = ""; S.busy = "Leyendo productos y proveedores…"; render();
   try { await cargarDatos(true); S.busy = ""; go("home"); } catch (e) { S.busy = ""; S.err = e.message; render(); }
@@ -396,10 +428,13 @@ document.addEventListener("click", async e => {
   if (a === "sinescudo") { set("escudo", null); aplicarTema(); render(); }
   if (a === "recargar") { S.busy = "Actualizando…"; try { await cargarDatos(true); } catch (er) { S.err = er.message; } S.busy = ""; render(); }
   if (a === "olvidar") { set("codigos", {}); render(); }
-  if (a === "salir") { cfg = { token: "", gkey: "", gmodel: "gemini-2.5-flash", demo: false }; set("cfg", cfg); set("data", null); DATA = { productos: [], proveedores: [], ultima: {}, loadedAt: 0 }; go("config"); }
+  if (a === "salir") { cfg = { ...CFG0 }; set("cfg", cfg); set("data", null); DATA = { productos: [], proveedores: [], ultima: {}, loadedAt: 0 }; go("config"); }
 });
 document.addEventListener("keydown", e => {
   if (e.target.id === "code" && e.key === "Enter") { e.preventDefault(); S.err = ""; onCode(e.target.value); }
+});
+document.addEventListener("change", e => {
+  if (e.target.id === "c-ia") { const c = e.target.value === "claude"; $("box-claude").classList.toggle("hide", !c); $("box-gemini").classList.toggle("hide", c); }
 });
 document.addEventListener("input", e => {
   if (e.target.id === "q") mostrarBusqueda("q", "qres");
