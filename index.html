@@ -82,6 +82,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const CFG0 = { token: "", ia: "gemini", gkey: "", gmodel: "auto", ckey: "", cmodel: "claude-opus-5-5", demo: false };
 let cfg = { ...CFG0, ...get("cfg", {}) };
+if (cfg.gmodel === "gemini-2.5-flash" || cfg.gmodel === "gemini-2.5-pro") cfg.gmodel = "auto"; // viejos valores por defecto
 let S = { scr: "home", photo: null, photoBlob: null, matches: [], sel: null, form: null, err: "", busy: "", lastCode: "", done: null };
 let DATA = { productos: [], proveedores: [], ultima: {}, loadedAt: 0 };
 
