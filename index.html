@@ -168,7 +168,7 @@ async function achicar(file) {
   return await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
 }
 async function leerEtiqueta(blob) {
-  if (cfg.demo) { await sleep(1200); return { marca: "LENOVO", modelo: "V14 G4 IRU", part_number: "83A000DEMO", procesador: "i7-13620H", memoria: "16 GB", disco: "512 GB SSD", pantalla: "14", codigos: [] }; }
+  if (cfg.demo && !iaReal()) { await sleep(1200); return { marca: "LENOVO", modelo: "V14 G4 IRU", part_number: "83A000DEMO", procesador: "i7-13620H", memoria: "16 GB", disco: "512 GB SSD", pantalla: "14", codigos: [] }; }
   if (cfg.ia === "claude") return leerConClaude(blob);
   if (!cfg.gkey) throw new Error("Falta la clave de IA en Configuración.");
   const body = JSON.stringify({ contents: [{ parts: [{ text: PROMPT }, { inline_data: { mime_type: "image/jpeg", data: await blobToB64(blob) } }] }], generationConfig: { responseMimeType: "application/json", temperature: 0 } });
@@ -226,6 +226,7 @@ async function leerConClaude(blob) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error("Claude no respondió: " + (j?.error?.message || ("HTTP " + r.status)));
   if (j.stop_reason === "refusal") throw new Error("Claude no pudo leer esta foto. Probá con otra o buscá el modelo a mano.");
+  S.modeloUsado = j.model || cfg.cmodel;
   const txt = (j.content || []).filter(b => b.type === "text").map(b => b.text).join("");
   return parseJSON(txt || "{}");
 }
@@ -250,7 +251,8 @@ function armarFicha(p) {
 
 /* ===== Pantallas ===== */
 function header(t, back) { $("title").textContent = t; $("back").classList.toggle("hide", !back); $("back").dataset.go = back || ""; }
-function demoBanner() { return cfg.demo ? `<div class="demo">Modo demostración: datos ficticios, no se conecta a Airtable.</div>` : ""; }
+const iaReal = () => (cfg.ia === "claude" ? !!cfg.ckey : !!cfg.gkey);
+function demoBanner() { return cfg.demo ? `<div class="demo">Modo demostración: modelos de ejemplo, no se conecta a Airtable.${iaReal() ? " Las fotos se leen de verdad con " + (cfg.ia === "claude" ? "Claude" : "Gemini") + "." : " Poné una clave de IA en Configuración para leer fotos reales."}</div>` : ""; }
 function view() {
   if (S.scr === "config") {
     header("Configuración", configurado() ? "home" : "");
@@ -300,7 +302,7 @@ function view() {
   if (S.scr === "elegir") {
     header("¿Cuál es?", "home");
     return `<div class="card">${S.photo ? `<img class="photo" src="${S.photo}" alt="Foto de la etiqueta">` : ""}
-      ${S.leido ? `<p class="muted">Leído: ${esc([S.leido.marca, S.leido.modelo, S.leido.part_number, S.leido.procesador, S.leido.memoria].filter(Boolean).join(" · ") || "sin datos claros")}</p>` : ""}
+      ${S.leido ? `<p class="muted">Leído: ${esc([S.leido.marca, S.leido.modelo, S.leido.part_number, S.leido.procesador, S.leido.memoria, S.leido.disco, S.leido.pantalla].filter(Boolean).join(" · ") || "sin datos claros")}${S.modeloUsado && iaReal() ? ` <small>(${esc(S.modeloUsado)})</small>` : ""}</p>` : ""}
       ${S.matches.length ? `<b>Elegí el modelo correcto</b>${S.matches.map((m, i) => `<button class="alt" data-pick="${i}">${esc(m.p.nombre)}<br><small>Coincidencia ${Math.round(Math.min(1, m.score) * 100)}% · Stock ${esc(m.p.stock ?? "-")}${m.p.oculto ? " · oculto" : ""}</small></button>`).join("")}`
         : `<p class="tag warn">No encontré el modelo en Productos</p><p class="muted">Si es un modelo nuevo, primero hay que crearlo en Airtable con "Crear Producto". Después volvé y escaneá de nuevo.</p>`}
       <label for="q2">¿No está? Buscalo a mano</label><input id="q2" type="search" autocomplete="off" placeholder="Ej: V14 G4 i7"><div id="qres2"></div></div>`;
@@ -423,6 +425,11 @@ function mostrarBusqueda(inputId, outId) {
   out.innerHTML = r.map((m, i) => `<button class="alt" data-pick="${i}">${esc(m.p.nombre)}<br><small>Stock ${esc(m.p.stock ?? "-")}${m.p.oculto ? " · oculto" : ""}</small></button>`).join("") || (q.trim().length >= 2 ? `<p class="muted">Sin resultados.</p>` : "");
 }
 
+function leerClavesIA() {
+  if (!$("c-ia")) return;
+  cfg.ia = $("c-ia").value; cfg.gkey = $("c-gkey").value.trim(); cfg.gmodel = $("c-gmodel").value.trim() || CFG0.gmodel;
+  cfg.ckey = $("c-ckey").value.trim(); cfg.cmodel = $("c-cmodel").value.trim() || CFG0.cmodel;
+}
 async function guardarConfig() {
   cfg.token = $("c-token").value.trim(); cfg.ia = $("c-ia").value;
   cfg.gkey = $("c-gkey").value.trim(); cfg.gmodel = $("c-gmodel").value.trim() || CFG0.gmodel;
@@ -446,7 +453,7 @@ document.addEventListener("click", async e => {
   if (b.dataset.q) { const i = $("f-un"); i.value = Math.max(1, (parseInt(i.value, 10) || 0) + +b.dataset.q); return; }
   const a = b.dataset.act;
   if (a === "guardar") guardarConfig();
-  if (a === "demo") { cfg.demo = true; set("cfg", cfg); await cargarDatos(true); go("home"); }
+  if (a === "demo") { leerClavesIA(); cfg.demo = true; set("cfg", cfg); await cargarDatos(true); go("home"); }
   if (a === "foto") $("photoIn").click();
   if (a === "camscan") { S.err = ""; go("camscan"); }
   if (a === "aceptar") aceptar();
