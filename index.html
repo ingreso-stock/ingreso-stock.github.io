@@ -2,15 +2,20 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ingresos">
+<meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#0b3d91">
 <title>Ingreso de equipos</title>
 <style>
 :root{--bg:#f2f5f9;--card:#fff;--ink:#14181f;--soft:#5d6878;--line:#dfe5ee;--pri:#e8436f;--priInk:#fff;--bar:#0b1e33;--barInk:#fff;--ok:#0a8a5a;--okBg:#dbf5ea;--warn:#a3123f;--warnBg:#ffe3ea;--accent:#2b7de9}
 body.boca{--bg:#edf2fb;--line:#c9d6ee;--pri:#f6c600;--priInk:#0b2a5c;--bar:#0b3d91;--barInk:#fff;--ok:#0b3d91;--okBg:#fff3b8;--accent:#0b3d91}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{position:sticky;top:0;z-index:5;background:var(--bar);color:var(--barInk);display:flex;align-items:center;gap:10px;padding:12px max(16px,env(safe-area-inset-left));min-height:58px}
+html,body{touch-action:manipulation;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent;margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding-top:max(12px,env(safe-area-inset-top))!important;position:sticky;top:0;z-index:5;background:var(--bar);color:var(--barInk);display:flex;align-items:center;gap:10px;padding:12px max(16px,env(safe-area-inset-left));min-height:58px}
 body.boca header{border-bottom:7px solid #f6c600}
 header h1{font-size:19px;margin:0;flex:1}
 header button{background:none;border:0;color:inherit;font-size:22px;min-width:44px;min-height:44px;cursor:pointer;border-radius:10px}
@@ -482,6 +487,12 @@ $("crestIn").addEventListener("change", async e => {
   const b = await achicar(f); const r = new FileReader();
   r.onload = () => { set("escudo", r.result); set("boca", true); aplicarTema(); render(); }; r.readAsDataURL(b);
 });
+
+/* ===== Sin zoom (como app) ===== */
+["gesturestart", "gesturechange", "gestureend"].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+document.addEventListener("touchmove", e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+let ultimoToque = 0;
+document.addEventListener("touchend", e => { const ahora = Date.now(); if (ahora - ultimoToque < 300 && !e.target.closest("input,select,textarea")) e.preventDefault(); ultimoToque = ahora; }, { passive: false });
 
 /* ===== Inicio ===== */
 (async () => {
