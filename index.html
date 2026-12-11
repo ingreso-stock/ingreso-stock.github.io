@@ -303,7 +303,7 @@ function view() {
   if (S.scr === "elegir") {
     header("¿Cuál es?", "home");
     return `<div class="card">${S.photo ? `<img class="photo" src="${S.photo}" alt="Foto de la etiqueta">` : ""}
-      ${S.leido ? `<p class="muted">Leído: ${esc([S.leido.marca, S.leido.modelo, S.leido.part_number, S.leido.procesador, S.leido.memoria, S.leido.disco, S.leido.pantalla].filter(Boolean).join(" · ") || "sin datos claros")}${S.modeloUsado && iaReal() ? ` <small>(${esc(S.modeloUsado)})</small>` : ""}</p>` : ""}
+      ${S.leido && cfg.demo && !iaReal() ? `<p class="tag warn">Lectura simulada: no se leyó tu foto</p><p class="muted">Para que la IA lea la etiqueta de verdad, poné tu clave gratis de Gemini en Configuración (⚙) y volvé a tocar "Probar en modo demostración".</p>` : S.leido ? `<p class="muted">Leído: ${esc([S.leido.marca, S.leido.modelo, S.leido.part_number, S.leido.procesador, S.leido.memoria, S.leido.disco, S.leido.pantalla].filter(Boolean).join(" · ") || "sin datos claros")}${S.modeloUsado && iaReal() ? ` <small>(${esc(S.modeloUsado)})</small>` : ""}</p>` : ""}
       ${S.matches.length ? `<b>Elegí el modelo correcto</b>${S.matches.map((m, i) => `<button class="alt" data-pick="${i}">${esc(m.p.nombre)}<br><small>Coincidencia ${Math.round(Math.min(1, m.score) * 100)}% · Stock ${esc(m.p.stock ?? "-")}${m.p.oculto ? " · oculto" : ""}</small></button>`).join("")}`
         : `<p class="tag warn">No encontré el modelo en Productos</p><p class="muted">Si es un modelo nuevo, primero hay que crearlo en Airtable con "Crear Producto". Después volvé y escaneá de nuevo.</p>`}
       <label for="q2">¿No está? Buscalo a mano</label><input id="q2" type="search" autocomplete="off" placeholder="Ej: V14 G4 i7"><div id="qres2"></div></div>`;
