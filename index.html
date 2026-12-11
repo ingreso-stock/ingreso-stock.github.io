@@ -44,6 +44,7 @@ video{width:100%;border-radius:14px;background:#000;display:block;max-height:340
 .spin{display:inline-block;width:18px;height:18px;border:3px solid #cfd7e2;border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite;vertical-align:-3px;margin-right:8px}
 @keyframes s{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.secret{-webkit-text-security:disc;text-security:disc}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
 </head>
@@ -202,8 +203,8 @@ function view() {
     header("Configuración", configurado() ? "home" : "");
     return `<div class="card"><b>Conexión con Airtable</b>
       <p class="muted">Usá tu propio token de Airtable (lo creás en airtable.com/create/tokens con permisos <b>data.records:read</b> y <b>data.records:write</b>, solo para la base SNOTEPRO). Queda guardado únicamente en este dispositivo.</p>
-      <label for="c-token">Token de Airtable</label><input id="c-token" type="password" autocomplete="off" value="${esc(cfg.token)}" placeholder="pat...">
-      <label for="c-gkey">Clave de IA (Google Gemini) para leer fotos</label><input id="c-gkey" type="password" autocomplete="off" value="${esc(cfg.gkey)}" placeholder="AIza...">
+      <label for="c-token">Token de Airtable</label><input id="c-token" type="text" class="secret" name="at-token-field" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore value="${esc(cfg.token)}" placeholder="pat...">
+      <label for="c-gkey">Clave de IA (Google Gemini) para leer fotos</label><input id="c-gkey" type="text" class="secret" name="ia-key-field" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore value="${esc(cfg.gkey)}" placeholder="AIza...">
       <label for="c-gmodel">Modelo de IA</label><input id="c-gmodel" type="text" value="${esc(cfg.gmodel)}">
       ${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ""}
       <button class="btn" data-act="guardar" ${S.busy ? "disabled" : ""}>${S.busy ? `<span class="spin"></span>${esc(S.busy)}` : "Guardar y conectar"}</button>
