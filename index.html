@@ -42,6 +42,7 @@ video{width:100%;border-radius:14px;background:#000;display:block;max-height:340
 .list .it{padding:10px 0;border-top:1px solid var(--line);display:flex;gap:10px;justify-content:space-between}
 .list .it:first-child{border-top:0}
 .qty{display:flex;align-items:center;gap:10px}
+.cp{display:flex;gap:8px;align-items:stretch}.cp>input,.cp>select,.cp>.qty{flex:1;min-width:0}.cpy{flex:none;border:1.5px solid #cfd7e2;background:#fff;border-radius:12px;padding:0 12px;font:700 14px system-ui,sans-serif;color:var(--accent);cursor:pointer}.btn.ok2{background:var(--ok);color:#fff}
 .qty button{width:54px;height:54px;border-radius:14px;border:1.5px solid #cfd7e2;background:#fff;font-size:26px;cursor:pointer;color:var(--ink)}
 .qty input{text-align:center;font-size:28px;font-weight:800}
 .demo{background:#fff3cd;color:#664d03;font-size:14px;padding:8px 12px;border-radius:10px;margin-bottom:12px}
@@ -86,7 +87,7 @@ const hoy = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.
 const fmtF = s => s ? s.split("-").reverse().join("/") : "";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const CFG0 = { token: "", ia: "gemini", gkey: "", gmodel: "auto", ckey: "", cmodel: "claude-opus-5-5", demo: false };
+const CFG0 = { token: "", ia: "gemini", gkey: "", gmodel: "auto", ckey: "", cmodel: "claude-opus-5-5", demo: false, link: "https://airtable.com/appc86ljBzPx5H7uz/pagQRRNWaJV3sDWNa" };
 let cfg = { ...CFG0, ...get("cfg", {}) };
 if (cfg.gmodel === "gemini-2.5-flash" || cfg.gmodel === "gemini-2.5-pro") cfg.gmodel = "auto"; // viejos valores por defecto
 let S = { scr: "home", photo: null, photoBlob: null, matches: [], sel: null, form: null, err: "", busy: "", lastCode: "", done: null };
@@ -125,7 +126,14 @@ async function listAll(table, fields, extra = "", max = 5000) {
   } while (offset && out.length < max);
   return out;
 }
+const asis = () => !cfg.token && !cfg.demo;
+const catalogo = () => get("catalogo", {});
+function datosAsistente() { const c = catalogo(); DATA = { productos: Object.keys(c).map(n => ({ id: n, nombre: n, stock: null })), proveedores: [], ultima: {}, loadedAt: Date.now() }; }
+const guardarPend = () => set("pend", { sel: S.sel, form: S.form, lastCode: S.lastCode, leido: S.leido });
+function sugerencia() { const L = S.leido || {}; return [L.marca, L.modelo, L.procesador, L.memoria, L.disco].filter(Boolean).join(" "); }
+function fichaNueva(txt) { armarFicha({ id: "", nombre: String(txt || "").trim() }); }
 async function cargarDatos(force) {
+  if (asis()) { datosAsistente(); return; }
   if (cfg.demo) { DATA = { ...DEMO, loadedAt: Date.now() }; return; }
   const cache = get("data", null);
   if (!force && cache && Date.now() - cache.loadedAt < 6 * 3600e3) { DATA = cache; return; }
@@ -298,6 +306,11 @@ function buscarCodigo(code) {
 
 /* ===== Ficha ===== */
 function armarFicha(p) {
+  if (asis()) {
+    const u = catalogo()[p.id] || {};
+    S.sel = p; S.form = { producto: p.nombre, proveedor: u.proveedor || "", precio: u.precio ?? "", moneda: u.moneda || "Dólares", fecha: hoy(), unidades: 1, ultimaFecha: u.fecha || "", nuevo: !p.id || !catalogo()[p.id] };
+    guardarPend(); S.err = ""; go("ficha"); return;
+  }
   const u = DATA.ultima[p.id] || {};
   S.sel = p;
   S.form = { proveedor: u.proveedor || "", precio: u.precio ?? "", moneda: u.moneda || "Dólares", fecha: hoy(), unidades: 1, ultimaFecha: u.fecha || "" };
@@ -307,7 +320,7 @@ function armarFicha(p) {
 /* ===== Pantallas ===== */
 function header(t, back) { $("title").textContent = t; $("back").classList.toggle("hide", !back); $("back").dataset.go = back || ""; }
 const iaReal = () => (cfg.ia === "claude" ? !!cfg.ckey : !!cfg.gkey);
-function demoBanner() { return cfg.demo ? `<div class="demo">Modo demostración: modelos de ejemplo, no se conecta a Airtable.${iaReal() ? " Las fotos se leen de verdad con " + (cfg.ia === "claude" ? "Claude" : "Gemini") + "." : " Poné una clave de IA en Configuración para leer fotos reales."}</div>` : ""; }
+function demoBanner() { if (asis()) return `<div class="demo">Modo asistente: la app prepara la ficha y vos la enviás en "Nueva Compra" con tu usuario de Airtable.</div>`; return cfg.demo ? `<div class="demo">Modo demostración: modelos de ejemplo, no se conecta a Airtable.${iaReal() ? " Las fotos se leen de verdad con " + (cfg.ia === "claude" ? "Claude" : "Gemini") + "." : " Poné una clave de IA en Configuración para leer fotos reales."}</div>` : ""; }
 function bloqueLeido() {
   const L = S.leido || {};
   const filas = [["Marca", L.marca], ["Modelo", L.modelo], ["P/N", L.part_number], ["Procesador", L.procesador], ["Memoria", L.memoria], ["Disco", L.disco], ["Pantalla", L.pantalla]].filter(x => x[1]);
@@ -318,7 +331,8 @@ const view = () => vista();
 function vista() {
   if (S.scr === "config") {
     header("Configuración", configurado() ? "home" : "");
-    return `<div class="card"><b>Conexión con Airtable</b>
+    return `<div class="card"><b>Conexión con Airtable (opcional)</b><p class="muted">Sin token, la app funciona en <b>modo asistente</b>: prepara la ficha y la enviás vos en "Nueva Compra", con tu usuario.</p>
+      <label for="c-link">Link de "Nueva Compra" en Airtable</label><input id="c-link" type="url" autocomplete="off" value="${esc(cfg.link || CFG0.link)}">
       <p class="muted">Usá tu propio token de Airtable (lo creás en airtable.com/create/tokens con permisos <b>data.records:read</b> y <b>data.records:write</b>, solo para la base SNOTEPRO). Queda guardado únicamente en este dispositivo.</p>
       <label for="c-token">Token de Airtable</label><input id="c-token" type="text" class="secret" name="at-token-field" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore value="${esc(cfg.token)}" placeholder="pat...">
       <label for="c-ia">IA para leer las fotos</label><select id="c-ia"><option value="gemini"${cfg.ia !== "claude" ? " selected" : ""}>Google Gemini (recomendada, gratis)</option><option value="claude"${cfg.ia === "claude" ? " selected" : ""}>Claude (pago por uso, más precisa)</option></select>
@@ -335,8 +349,8 @@ function vista() {
       <button class="btn sec" data-act="tema">${document.body.classList.contains("boca") ? "Usar tema clásico" : "Usar tema azul y oro"}</button>
       <button class="btn sec" data-act="escudo">Poner escudo (imagen propia)</button>
       ${get("escudo", null) ? `<button class="btn sec" data-act="sinescudo">Quitar escudo</button>` : ""}</div>
-      ${configurado() ? `<div class="card"><b>Datos</b><p class="muted">Productos: ${DATA.productos.length} · Proveedores: ${DATA.proveedores.length} · Actualizado: ${DATA.loadedAt ? new Date(DATA.loadedAt).toLocaleString("es-AR") : "-"}</p>
-      <button class="btn sec" data-act="recargar">Actualizar datos de Airtable</button>
+      ${configurado() ? `<div class="card"><b>Datos</b><p class="muted">${asis() ? "Modelos guardados en este dispositivo: " + DATA.productos.length : "Productos: " + DATA.productos.length + " · Proveedores: " + DATA.proveedores.length} · Actualizado: ${DATA.loadedAt ? new Date(DATA.loadedAt).toLocaleString("es-AR") : "-"}</p>
+      ${asis() ? "" : `<button class="btn sec" data-act="recargar">Actualizar datos de Airtable</button>`}
       <button class="btn sec" data-act="olvidar">Borrar códigos de barra aprendidos</button>
       <button class="btn sec" data-act="salir">Desconectar este dispositivo</button></div>` : ""}`;
   }
@@ -365,13 +379,30 @@ function vista() {
     header("¿Cuál es?", "home");
     return `<div class="card">${S.photo ? `<img class="photo" src="${S.photo}" alt="Foto de la etiqueta">` : ""}
       ${S.leido && cfg.demo && !iaReal() ? `<p class="tag warn">Lectura simulada: no se leyó tu foto</p><p class="muted">Para que la IA lea la etiqueta de verdad, poné tu clave gratis de Gemini en Configuración (⚙) y volvé a tocar "Probar en modo demostración".</p>` : S.leido ? bloqueLeido() : ""}
-      ${S.matches.length ? `<b>Elegí el modelo correcto</b>${S.matches.map((m, i) => `<button class="alt" data-pick="${i}">${esc(m.p.nombre)}<br><small>Coincidencia ${Math.round(Math.min(1, m.score) * 100)}% · Stock ${esc(m.p.stock ?? "-")}${m.p.oculto ? " · oculto" : ""}</small></button>`).join("")}`
-        : (cfg.demo ? `<p class="tag warn">No coincide con los modelos de ejemplo</p><p class="muted">Es normal en la demostración: solo hay 4 modelos inventados para probar. Lo importante es revisar arriba si la IA leyó bien la etiqueta. Con Airtable conectado, la app busca entre todos tus productos reales.</p>` : `<p class="tag warn">No encontré el modelo en Productos</p><p class="muted">Si es un modelo nuevo, primero hay que crearlo en Airtable con "Crear Producto". Después volvé y escaneá de nuevo.</p>`)}
+      ${S.matches.length ? `<b>Elegí el modelo correcto</b>${S.matches.map((m, i) => `<button class="alt" data-pick="${i}">${esc(m.p.nombre)}<br><small>Coincidencia ${Math.round(Math.min(1, m.score) * 100)}% · ${m.p.stock == null ? "Guardado en este dispositivo" : "Stock " + esc(m.p.stock)}${m.p.oculto ? " · oculto" : ""}</small></button>`).join("")}`
+        : asis() ? `<p class="tag warn">Modelo todavía no guardado en la app</p><p class="muted">Tocá "Es un modelo nuevo" y completá la ficha una vez. La próxima vez, con escanear el código o sacar la foto, sale sola.</p>` : (cfg.demo ? `<p class="tag warn">No coincide con los modelos de ejemplo</p><p class="muted">Es normal en la demostración: solo hay 4 modelos inventados para probar. Lo importante es revisar arriba si la IA leyó bien la etiqueta. Con Airtable conectado, la app busca entre todos tus productos reales.</p>` : `<p class="tag warn">No encontré el modelo en Productos</p><p class="muted">Si es un modelo nuevo, primero hay que crearlo en Airtable con "Crear Producto". Después volvé y escaneá de nuevo.</p>`)}
+      ${asis() ? `<button class="btn sec" data-act="nuevo">Es un modelo nuevo: completar la ficha</button>` : ""}
       <label for="q2">¿No está? Buscalo a mano</label><input id="q2" type="search" autocomplete="off" placeholder="Ej: V14 G4 i7"><div id="qres2"></div></div>`;
   }
   if (S.scr === "ficha") {
     header("Nueva Compra", "home");
     const f = S.form, p = S.sel;
+    if (asis()) {
+      const cp = id => `<button class="cpy" data-copy="${id}">Copiar</button>`;
+      return demoBanner() + `<div class="card"><span class="tag">${f.nuevo ? "Modelo nuevo: completalo una vez y queda guardado" : "Completado con tu última carga" + (f.ultimaFecha ? " (" + esc(fmtF(f.ultimaFecha)) + ")" : "")}</span>
+      ${S.photo ? `<img class="photo" src="${S.photo}" alt="Foto de la etiqueta">` : ""}
+      <p class="muted">Revisá los datos, abrí "Nueva Compra" en Airtable y copiá cada uno en su campo.</p>
+      <label for="f-prod">Producto (escribilo como figura en Airtable)</label><div class="cp"><input id="f-prod" type="text" autocomplete="off" value="${esc(f.producto)}" placeholder="Ej: LENOVO V14 G4 i7">${cp("f-prod")}</div>
+      <label for="f-un">Unidades</label><div class="cp"><div class="qty"><button data-q="-1" aria-label="Una menos">&minus;</button><input id="f-un" type="number" inputmode="numeric" min="1" value="${esc(f.unidades)}"><button data-q="1" aria-label="Una más">+</button></div>${cp("f-un")}</div>
+      <label for="f-prov">Proveedor</label><div class="cp"><input id="f-prov" type="text" autocomplete="off" value="${esc(f.proveedor)}">${cp("f-prov")}</div>
+      <label for="f-fecha">Fecha</label><div class="cp"><input id="f-fecha" type="date" value="${esc(f.fecha)}">${cp("f-fecha")}</div>
+      <label for="f-mon">Moneda compra</label><div class="cp"><select id="f-mon">${["Dólares", "Pesos"].map(m => `<option${m === f.moneda ? " selected" : ""}>${m}</option>`).join("")}</select>${cp("f-mon")}</div>
+      <label for="f-pre">Código 1</label><div class="cp"><input id="f-pre" type="number" inputmode="decimal" step="0.01" value="${esc(f.precio)}">${cp("f-pre")}</div>
+      ${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ""}
+      <button class="btn" data-act="abrirat">1. Abrir "Nueva Compra" en Airtable</button>
+      <button class="btn ok2" data-act="cargue">2. Ya la envié en Airtable</button>
+      <button class="btn sec" data-go="home">Cancelar</button></div>`;
+    }
     return demoBanner() + `<div class="card"><span class="tag">${f.ultimaFecha ? "Completado con la última compra (" + esc(fmtF(f.ultimaFecha)) + ")" : "Sin compras anteriores: completá los datos"}</span>
       <div class="big">${esc(p.nombre)}</div><p class="muted">Stock actual: ${esc(p.stock ?? "-")}</p>
       ${S.photo ? `<img class="photo" src="${S.photo}" alt="Foto de la etiqueta">` : ""}
@@ -387,7 +418,7 @@ function vista() {
   if (S.scr === "listo") {
     header("Listo", "");
     const d = S.done;
-    return demoBanner() + `<div class="card"><span class="tag">✓ Ingresado${cfg.demo ? " (demo, no se cargó)" : " en Airtable"}</span>
+    return demoBanner() + `<div class="card"><span class="tag">✓ Ingresado${cfg.demo ? " (demo, no se cargó)" : asis() ? " (cargado por vos en Airtable)" : " en Airtable"}</span>
       <div class="big">${esc(d.nombre)}</div><p class="muted">+${esc(d.unidades)} unidades · ${esc(d.proveedor)} · ${esc(fmtF(d.fecha))}</p>
       ${S.photo ? `<img class="photo" src="${S.photo}" alt="Foto de la etiqueta">` : ""}
       <button class="btn wa" data-act="wa">Enviar a los jefes por WhatsApp</button>
@@ -396,13 +427,13 @@ function vista() {
   }
   return "";
 }
-function go(s) { stopCam(); S.scr = s; app.innerHTML = view(); after(); window.scrollTo(0, 0); }
+function go(s) { if (s === "home" && S.scr === "ficha") set("pend", null); stopCam(); S.scr = s; app.innerHTML = view(); after(); window.scrollTo(0, 0); }
 function render() { app.innerHTML = view(); after(); }
 function after() {
   if (S.scr === "home") { const c = $("code"); if (c && matchMedia("(pointer:fine)").matches) c.focus(); }
   if (S.scr === "camscan") startCam();
 }
-const configurado = () => cfg.demo || !!cfg.token;
+const configurado = () => true;
 
 /* ===== Cámara con lector de códigos ===== */
 let stream = null, camTimer = null;
@@ -449,7 +480,7 @@ function pick(m) {
   armarFicha(m.p);
 }
 function leerForm() {
-  const f = S.form; f.unidades = parseInt($("f-un").value, 10) || 0; f.proveedor = $("f-prov").value;
+  const f = S.form; if ($("f-prod")) f.producto = $("f-prod").value; f.unidades = parseInt($("f-un").value, 10) || 0; f.proveedor = $("f-prov").value;
   f.fecha = $("f-fecha").value; f.moneda = $("f-mon").value; f.precio = $("f-pre").value;
 }
 async function aceptar() {
@@ -471,6 +502,21 @@ async function aceptar() {
     S.busy = ""; go("listo");
   } catch (e) { S.busy = ""; S.err = "No se pudo cargar: " + e.message + " (no se creó nada)."; render(); }
 }
+function cargueAsistente() {
+  leerForm(); const f = S.form; const nombre = String(f.producto || "").trim();
+  const falta = [!nombre && "el producto", f.unidades < 1 && "las unidades", !String(f.proveedor).trim() && "el proveedor", !f.fecha && "la fecha", (f.precio === "" || isNaN(+f.precio)) && "el Código 1"].filter(Boolean);
+  if (falta.length) { S.err = "Falta completar " + falta.join(", ") + "."; render(); return; }
+  const c = catalogo(); c[nombre] = { proveedor: String(f.proveedor).trim(), precio: +f.precio, moneda: f.moneda, fecha: f.fecha }; set("catalogo", c);
+  const cods = codigos(); for (const k of [S.lastCode, S.leido && S.leido.part_number]) if (k) cods[String(k).trim().toUpperCase()] = nombre; set("codigos", cods);
+  S.done = { nombre, unidades: f.unidades, proveedor: String(f.proveedor).trim(), fecha: f.fecha };
+  const h = get("hist", []); h.unshift({ nombre, unidades: f.unidades, cuando: new Date().toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" }) }); set("hist", h.slice(0, 50));
+  set("pend", null); S.lastCode = ""; S.err = ""; datosAsistente(); go("listo");
+}
+async function copiar(id, btn) {
+  const el = $(id); if (!el) return; let v = el.value; if (el.type === "date") v = fmtF(v);
+  try { await navigator.clipboard.writeText(v); } catch (e) { const ta = document.createElement("textarea"); ta.value = v; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (e2) {} ta.remove(); }
+  btn.textContent = "✓ Copiado"; setTimeout(() => { btn.textContent = "Copiar"; }, 1200);
+}
 async function enviarWA() {
   const d = S.done;
   const txt = `Ingreso de stock\n${d.nombre}\nUnidades: +${d.unidades}\nProveedor: ${d.proveedor}\nFecha: ${fmtF(d.fecha)}`;
@@ -484,7 +530,8 @@ function mostrarBusqueda(inputId, outId) {
   const q = $(inputId).value, out = $(outId); if (!out) return;
   const r = q.trim().length >= 2 ? rankear(q) : [];
   S.matches = r;
-  out.innerHTML = r.map((m, i) => `<button class="alt" data-pick="${i}">${esc(m.p.nombre)}<br><small>Stock ${esc(m.p.stock ?? "-")}${m.p.oculto ? " · oculto" : ""}</small></button>`).join("") || (q.trim().length >= 2 ? `<p class="muted">Sin resultados.</p>` : "");
+  out.innerHTML = r.map((m, i) => `<button class="alt" data-pick="${i}">${esc(m.p.nombre)}<br><small>${m.p.stock == null ? "Guardado en este dispositivo" : "Stock " + esc(m.p.stock)}${m.p.oculto ? " · oculto" : ""}</small></button>`).join("") || (q.trim().length >= 2 && !asis() ? `<p class="muted">Sin resultados.</p>` : "");
+  if (asis() && q.trim().length >= 2) out.innerHTML += `<button class="alt" data-act="nuevoq" data-txt="${esc(q.trim())}">Usar «${esc(q.trim())}» como modelo nuevo</button>`;
 }
 
 function leerClavesIA() {
@@ -496,7 +543,7 @@ async function guardarConfig() {
   cfg.token = $("c-token").value.trim(); cfg.ia = $("c-ia").value;
   cfg.gkey = $("c-gkey").value.trim(); cfg.gmodel = $("c-gmodel").value.trim() || CFG0.gmodel;
   cfg.ckey = $("c-ckey").value.trim(); cfg.cmodel = $("c-cmodel").value.trim() || CFG0.cmodel; cfg.demo = false;
-  if (!cfg.token) { S.err = "Pegá tu token de Airtable."; render(); return; }
+  cfg.link = ($("c-link") && $("c-link").value.trim()) || CFG0.link;
   set("cfg", cfg); S.err = ""; S.busy = "Leyendo productos y proveedores…"; render();
   try { await cargarDatos(true); S.busy = ""; go("home"); } catch (e) { S.busy = ""; S.err = e.message; render(); }
 }
@@ -512,6 +559,7 @@ document.addEventListener("click", async e => {
   if (b.id === "gear") { S.err = ""; go("config"); return; }
   if (b.dataset.go) { S.err = ""; go(b.dataset.go); return; }
   if (b.dataset.pick !== undefined) { pick(S.matches[+b.dataset.pick]); return; }
+  if (b.dataset.copy) { copiar(b.dataset.copy, b); return; }
   if (b.dataset.q) { const i = $("f-un"); i.value = Math.max(1, (parseInt(i.value, 10) || 0) + +b.dataset.q); return; }
   const a = b.dataset.act;
   if (a === "guardar") guardarConfig();
@@ -519,6 +567,10 @@ document.addEventListener("click", async e => {
   if (a === "foto") $("photoIn").click();
   if (a === "camscan") { S.err = ""; go("camscan"); }
   if (a === "aceptar") aceptar();
+  if (a === "cargue") cargueAsistente();
+  if (a === "abrirat") { leerForm(); guardarPend(); window.open(cfg.link || CFG0.link, "_blank", "noopener"); }
+  if (a === "nuevo") fichaNueva(sugerencia());
+  if (a === "nuevoq") fichaNueva(b.dataset.txt);
   if (a === "wa") enviarWA();
   if (a === "tema") { set("boca", !get("boca", true)); aplicarTema(); render(); }
   if (a === "escudo") $("crestIn").click();
@@ -554,7 +606,12 @@ document.addEventListener("touchend", e => { const ahora = Date.now(); if (ahora
 (async () => {
   aplicarTema();
   if (!configurado()) { go("config"); return; }
-  try { await cargarDatos(false); go("home"); } catch (e) { S.err = e.message; go("config"); }
+  try {
+    await cargarDatos(false);
+    const p = asis() && get("pend", null);
+    if (p && p.form) { S.sel = p.sel; S.form = p.form; S.lastCode = p.lastCode || ""; S.leido = p.leido || null; S.scr = "ficha"; render(); return; }
+    go("home");
+  } catch (e) { S.err = e.message; go("config"); }
 })();
 </script>
 </body>
