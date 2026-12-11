@@ -50,6 +50,7 @@ video{width:100%;border-radius:14px;background:#000;display:block;max-height:340
 @keyframes s{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
 .secret{-webkit-text-security:disc;text-security:disc}
+.leido{background:var(--okBg);border-radius:12px;padding:10px 12px;margin:10px 0}.lrow{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-top:1px solid #0001;font-size:15px}.lrow span{color:var(--soft)}.lrow b{text-align:right;overflow-wrap:anywhere}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
 </head>
@@ -254,8 +255,16 @@ async function listaGemini() {
   } catch (e) { return []; }
 }
 function parseJSON(txt) {
-  const m = String(txt).match(/\{[\s\S]*\}/);
-  try { return JSON.parse(m ? m[0] : txt); } catch (e) { return { texto: txt }; }
+  let o;
+  try { o = JSON.parse(String(txt).replace(/```(json)?/gi, "").trim()); }
+  catch (e) { const m = String(txt).match(/\{[\s\S]*\}/); try { o = JSON.parse(m ? m[0] : ""); } catch (e2) { return { texto: txt }; } }
+  if (Array.isArray(o)) o = o[0] || {};
+  const n = {}; // normalizar claves (Marca, MODEL, partNumber, etc.)
+  const alias = { brand: "marca", model: "modelo", partnumber: "part_number", pn: "part_number", p_n: "part_number", processor: "procesador", cpu: "procesador", ram: "memoria", memory: "memoria", storage: "disco", ssd: "disco", disk: "disco", screen: "pantalla", display: "pantalla", codes: "codigos", barcodes: "codigos" };
+  for (const [k, v] of Object.entries(o || {})) { const kk = k.toLowerCase().replace(/[\s\-\/]/g, "_"); n[alias[kk.replace(/_/g, "")] || alias[kk] || kk] = v; }
+  for (const k of ["marca", "modelo", "part_number", "procesador", "memoria", "disco", "pantalla", "serial"]) if (n[k] != null && typeof n[k] !== "string") n[k] = String(n[k]);
+  if (!Array.isArray(n.codigos)) n.codigos = n.codigos ? [String(n.codigos)] : [];
+  return n;
 }
 async function leerConClaude(blob) {
   if (!cfg.ckey) throw new Error("Falta la clave de Claude en Configuración.");
@@ -299,7 +308,14 @@ function armarFicha(p) {
 function header(t, back) { $("title").textContent = t; $("back").classList.toggle("hide", !back); $("back").dataset.go = back || ""; }
 const iaReal = () => (cfg.ia === "claude" ? !!cfg.ckey : !!cfg.gkey);
 function demoBanner() { return cfg.demo ? `<div class="demo">Modo demostración: modelos de ejemplo, no se conecta a Airtable.${iaReal() ? " Las fotos se leen de verdad con " + (cfg.ia === "claude" ? "Claude" : "Gemini") + "." : " Poné una clave de IA en Configuración para leer fotos reales."}</div>` : ""; }
-function view() {
+function bloqueLeido() {
+  const L = S.leido || {};
+  const filas = [["Marca", L.marca], ["Modelo", L.modelo], ["P/N", L.part_number], ["Procesador", L.procesador], ["Memoria", L.memoria], ["Disco", L.disco], ["Pantalla", L.pantalla]].filter(x => x[1]);
+  if (!filas.length) return `<p class="tag warn">La IA no pudo sacar datos de la foto</p><p class="muted">Probá otra foto más cerca de la etiqueta, con buena luz y sin reflejos.${L.texto ? " Respuesta: " + esc(String(L.texto).slice(0, 160)) : ""}</p>`;
+  return `<div class="leido"><b>Lo que leyó la IA</b>${S.modeloUsado ? ` <small class="muted">(${esc(S.modeloUsado)})</small>` : ""}${filas.map(([k, v]) => `<div class="lrow"><span>${k}</span><b>${esc(v)}</b></div>`).join("")}</div>`;
+}
+const view = () => vista();
+function vista() {
   if (S.scr === "config") {
     header("Configuración", configurado() ? "home" : "");
     return `<div class="card"><b>Conexión con Airtable</b>
@@ -348,9 +364,9 @@ function view() {
   if (S.scr === "elegir") {
     header("¿Cuál es?", "home");
     return `<div class="card">${S.photo ? `<img class="photo" src="${S.photo}" alt="Foto de la etiqueta">` : ""}
-      ${S.leido && cfg.demo && !iaReal() ? `<p class="tag warn">Lectura simulada: no se leyó tu foto</p><p class="muted">Para que la IA lea la etiqueta de verdad, poné tu clave gratis de Gemini en Configuración (⚙) y volvé a tocar "Probar en modo demostración".</p>` : S.leido ? `<p class="muted">Leído: ${esc([S.leido.marca, S.leido.modelo, S.leido.part_number, S.leido.procesador, S.leido.memoria, S.leido.disco, S.leido.pantalla].filter(Boolean).join(" · ") || "sin datos claros")}${S.modeloUsado && iaReal() ? ` <small>(${esc(S.modeloUsado)})</small>` : ""}</p>` : ""}
+      ${S.leido && cfg.demo && !iaReal() ? `<p class="tag warn">Lectura simulada: no se leyó tu foto</p><p class="muted">Para que la IA lea la etiqueta de verdad, poné tu clave gratis de Gemini en Configuración (⚙) y volvé a tocar "Probar en modo demostración".</p>` : S.leido ? bloqueLeido() : ""}
       ${S.matches.length ? `<b>Elegí el modelo correcto</b>${S.matches.map((m, i) => `<button class="alt" data-pick="${i}">${esc(m.p.nombre)}<br><small>Coincidencia ${Math.round(Math.min(1, m.score) * 100)}% · Stock ${esc(m.p.stock ?? "-")}${m.p.oculto ? " · oculto" : ""}</small></button>`).join("")}`
-        : `<p class="tag warn">No encontré el modelo en Productos</p><p class="muted">Si es un modelo nuevo, primero hay que crearlo en Airtable con "Crear Producto". Después volvé y escaneá de nuevo.</p>`}
+        : (cfg.demo ? `<p class="tag warn">No coincide con los modelos de ejemplo</p><p class="muted">Es normal en la demostración: solo hay 4 modelos inventados para probar. Lo importante es revisar arriba si la IA leyó bien la etiqueta. Con Airtable conectado, la app busca entre todos tus productos reales.</p>` : `<p class="tag warn">No encontré el modelo en Productos</p><p class="muted">Si es un modelo nuevo, primero hay que crearlo en Airtable con "Crear Producto". Después volvé y escaneá de nuevo.</p>`)}
       <label for="q2">¿No está? Buscalo a mano</label><input id="q2" type="search" autocomplete="off" placeholder="Ej: V14 G4 i7"><div id="qres2"></div></div>`;
   }
   if (S.scr === "ficha") {
