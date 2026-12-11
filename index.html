@@ -177,16 +177,38 @@ async function leerEtiqueta(blob) {
   if (cfg.demo && !iaReal()) { await sleep(1200); return { marca: "LENOVO", modelo: "V14 G4 IRU", part_number: "83A000DEMO", procesador: "i7-13620H", memoria: "16 GB", disco: "512 GB SSD", pantalla: "14", codigos: [] }; }
   if (cfg.ia === "claude") return leerConClaude(blob);
   if (!cfg.gkey) throw new Error("Falta la clave de IA en Configuración.");
+  try { return await leerConGemini(blob); }
+  catch (e) {
+    if (!cfg.ckey || /no es válida/.test(e.message)) throw e;
+    avisar("Gemini no respondió, leyendo con Claude…");  // respaldo automático si hay clave de Claude
+    return leerConClaude(blob);
+  }
+}
+async function leerConGemini(blob) {
   const body = JSON.stringify({ contents: [{ parts: [{ text: PROMPT }, { inline_data: { mime_type: "image/jpeg", data: await blobToB64(blob) } }] }], generationConfig: { responseMimeType: "application/json", temperature: 0 } });
   const pedido = (cfg.gmodel || "auto").trim();
-  const lista = await mejoresGemini();
+  let lista = await mejoresGemini();
+  if (!lista.length) lista = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash", "gemini-2.5-flash-lite"]; // respaldo si no llega la lista
   const modelos = pedido === "auto" ? [...lista] : [pedido, ...lista];
-  const probados = new Set(); let ultimoError = "", intentos = 0;
-  while (modelos.length && intentos < 8) {
+  const probados = new Set(), saturados = []; let ultimoError = "", intentos = 0, vuelta = 0;
+  const t0 = Date.now();
+  while (intentos < 14 && Date.now() - t0 < 45000) {
+    if (!modelos.length) {
+      if (!saturados.length || vuelta >= 2) break;
+      vuelta++; avisar(`Gemini está saturado, reintentando (${vuelta}/2)…`); await sleep(2500 * vuelta);
+      modelos.push(...saturados.splice(0)); probados.clear();
+    }
     const m = modelos.shift(); if (!m || probados.has(m)) continue;
     probados.add(m); intentos++;
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(cfg.gkey)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
-    const j = await r.json().catch(() => ({}));
+    let r, j;
+    try {
+      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(cfg.gkey)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+      j = await r.json().catch(() => ({}));
+    } catch (e) { ultimoError = "sin conexión"; saturados.push(m); continue; }
+    const msg = j?.error?.message || "";
+    if (!r.ok && (r.status === 503 || r.status === 500 || /high demand|overloaded|unavailable|try again later/i.test(msg))) {
+      ultimoError = msg || ("HTTP " + r.status); saturados.push(m); avisar("Ese modelo está saturado, probando otro…"); continue;
+    }
     if (r.ok) {
       S.modeloUsado = m;
       if (pedido === "auto") set("gbueno", { key: cfg.gkey.slice(-6), m }); // recordar el que funcionó
@@ -197,8 +219,14 @@ async function leerEtiqueta(blob) {
     const sugerido = (ultimoError.match(/models\/(gemini-[a-z0-9.\-]+)/gi) || []).map(s => s.replace(/^models\//i, "")).filter(s => s !== m);
     modelos.unshift(...sugerido); // Google a veces dice qué modelo usar
   }
+  if (saturados.length || /high demand|overloaded|try again later/i.test(ultimoError)) throw new Error("Gemini está saturado en este momento (pasa en el plan gratis y suele durar unos minutos). Probá de nuevo en un rato, o buscá el modelo a mano.");
   set("gmodels", null);
   throw new Error("La IA no respondió: " + ultimoError);
+}
+function avisar(t) {
+  S.busy = t;
+  const p = document.querySelector("#app .card p:last-child");
+  if (S.scr === "leyendo" && p) p.innerHTML = `<span class="spin"></span>${esc(t)}`;
 }
 /* Elige los Gemini más nuevos disponibles para la clave: primero los "pro", después los "flash" (sin lite, sin modelos de imagen/voz) */
 function rankGemini(names) {
@@ -281,8 +309,8 @@ function view() {
       <div id="box-gemini" class="${cfg.ia === "claude" ? "hide" : ""}">
       <label for="c-gkey">Clave de Google Gemini (aistudio.google.com)</label><input id="c-gkey" type="text" class="secret" name="ia-key-field" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore value="${esc(cfg.gkey)}" placeholder="AIza...">
       <label for="c-gmodel">Modelo de Gemini ("auto" = el más nuevo y potente disponible)</label><input id="c-gmodel" type="text" value="${esc(cfg.gmodel)}"></div>
-      <div id="box-claude" class="${cfg.ia === "claude" ? "" : "hide"}">
-      <label for="c-ckey">Clave de Claude (console.anthropic.com)</label><input id="c-ckey" type="text" class="secret" name="cl-key-field" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore value="${esc(cfg.ckey)}" placeholder="sk-ant-...">
+      <div id="box-claude">
+      <label for="c-ckey">Clave de Claude (opcional con Gemini: se usa solo si Gemini falla)</label><input id="c-ckey" type="text" class="secret" name="cl-key-field" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore value="${esc(cfg.ckey)}" placeholder="sk-ant-...">
       <label for="c-cmodel">Modelo de Claude</label><input id="c-cmodel" type="text" value="${esc(cfg.cmodel)}"></div>
       ${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ""}
       <button class="btn" data-act="guardar" ${S.busy ? "disabled" : ""}>${S.busy ? `<span class="spin"></span>${esc(S.busy)}` : "Guardar y conectar"}</button>
@@ -487,7 +515,7 @@ document.addEventListener("keydown", e => {
   if (e.target.id === "code" && e.key === "Enter") { e.preventDefault(); S.err = ""; onCode(e.target.value); }
 });
 document.addEventListener("change", e => {
-  if (e.target.id === "c-ia") { const c = e.target.value === "claude"; $("box-claude").classList.toggle("hide", !c); $("box-gemini").classList.toggle("hide", c); }
+  if (e.target.id === "c-ia") { const c = e.target.value === "claude"; $("box-gemini").classList.toggle("hide", c); }
 });
 document.addEventListener("input", e => {
   if (e.target.id === "q") mostrarBusqueda("q", "qres");
