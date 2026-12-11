@@ -80,7 +80,7 @@ const hoy = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.
 const fmtF = s => s ? s.split("-").reverse().join("/") : "";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const CFG0 = { token: "", ia: "gemini", gkey: "", gmodel: "gemini-2.5-flash", ckey: "", cmodel: "claude-opus-5-5", demo: false };
+const CFG0 = { token: "", ia: "gemini", gkey: "", gmodel: "auto", ckey: "", cmodel: "claude-opus-5-5", demo: false };
 let cfg = { ...CFG0, ...get("cfg", {}) };
 let S = { scr: "home", photo: null, photoBlob: null, matches: [], sel: null, form: null, err: "", busy: "", lastCode: "", done: null };
 let DATA = { productos: [], proveedores: [], ultima: {}, loadedAt: 0 };
@@ -171,13 +171,41 @@ async function leerEtiqueta(blob) {
   if (cfg.demo) { await sleep(1200); return { marca: "LENOVO", modelo: "V14 G4 IRU", part_number: "83A000DEMO", procesador: "i7-13620H", memoria: "16 GB", disco: "512 GB SSD", pantalla: "14", codigos: [] }; }
   if (cfg.ia === "claude") return leerConClaude(blob);
   if (!cfg.gkey) throw new Error("Falta la clave de IA en Configuración.");
-  const prompt = PROMPT;
-  const body = { contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: "image/jpeg", data: await blobToB64(blob) } }] }], generationConfig: { responseMimeType: "application/json", temperature: 0 } };
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.gmodel || "gemini-2.5-flash")}:generateContent?key=${encodeURIComponent(cfg.gkey)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error("La IA no respondió: " + (j?.error?.message || ("HTTP " + r.status)));
-  const txt = j?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "{}";
-  return parseJSON(txt);
+  const body = JSON.stringify({ contents: [{ parts: [{ text: PROMPT }, { inline_data: { mime_type: "image/jpeg", data: await blobToB64(blob) } }] }], generationConfig: { responseMimeType: "application/json", temperature: 0 } });
+  const pedido = (cfg.gmodel || "auto").trim();
+  const modelos = pedido === "auto" ? [...await mejoresGemini(), "gemini-2.5-pro", "gemini-2.5-flash"] : [pedido, "gemini-2.5-flash"];
+  let ultimoError = "";
+  for (const m of [...new Set(modelos)]) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(cfg.gkey)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) {
+      S.modeloUsado = m;
+      return parseJSON(j?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "{}");
+    }
+    ultimoError = j?.error?.message || ("HTTP " + r.status);
+    if (r.status === 400 && /api key/i.test(ultimoError)) break; // clave mal: no tiene sentido reintentar
+  }
+  throw new Error("La IA no respondió: " + ultimoError);
+}
+/* Elige los Gemini más nuevos disponibles para la clave: primero los "pro", después los "flash" (sin lite, sin modelos de imagen/voz) */
+function rankGemini(names) {
+  const ok = names.filter(n => /^gemini-\d/.test(n) && !/(lite|image|tts|audio|live|embedding|thinking-exp|robotics|computer|nano)/.test(n));
+  const ver = n => parseFloat((n.match(/^gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
+  const tier = n => /-pro/.test(n) ? 2 : /-flash/.test(n) ? 1 : 0;
+  const estable = n => /(preview|exp)/.test(n) ? 0 : 1;
+  return ok.filter(n => tier(n)).sort((a, b) => tier(b) - tier(a) || ver(b) - ver(a) || estable(b) - estable(a)).slice(0, 4);
+}
+async function mejoresGemini() {
+  const c = get("gmodels", null);
+  if (c && c.key === cfg.gkey.slice(-6) && Date.now() - c.t < 7 * 864e5) return c.list;
+  try {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=" + encodeURIComponent(cfg.gkey));
+    const j = await r.json();
+    const names = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent")).map(m => m.name.replace(/^models\//, ""));
+    const list = rankGemini(names);
+    set("gmodels", { key: cfg.gkey.slice(-6), t: Date.now(), list });
+    return list;
+  } catch (e) { return []; }
 }
 function parseJSON(txt) {
   const m = String(txt).match(/\{[\s\S]*\}/);
@@ -229,10 +257,10 @@ function view() {
     return `<div class="card"><b>Conexión con Airtable</b>
       <p class="muted">Usá tu propio token de Airtable (lo creás en airtable.com/create/tokens con permisos <b>data.records:read</b> y <b>data.records:write</b>, solo para la base SNOTEPRO). Queda guardado únicamente en este dispositivo.</p>
       <label for="c-token">Token de Airtable</label><input id="c-token" type="text" class="secret" name="at-token-field" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore value="${esc(cfg.token)}" placeholder="pat...">
-      <label for="c-ia">IA para leer las fotos</label><select id="c-ia"><option value="gemini"${cfg.ia !== "claude" ? " selected" : ""}>Google Gemini (gratis con límites)</option><option value="claude"${cfg.ia === "claude" ? " selected" : ""}>Claude (pago por uso, más precisa)</option></select>
+      <label for="c-ia">IA para leer las fotos</label><select id="c-ia"><option value="gemini"${cfg.ia !== "claude" ? " selected" : ""}>Google Gemini (recomendada, gratis)</option><option value="claude"${cfg.ia === "claude" ? " selected" : ""}>Claude (pago por uso, más precisa)</option></select>
       <div id="box-gemini" class="${cfg.ia === "claude" ? "hide" : ""}">
       <label for="c-gkey">Clave de Google Gemini (aistudio.google.com)</label><input id="c-gkey" type="text" class="secret" name="ia-key-field" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore value="${esc(cfg.gkey)}" placeholder="AIza...">
-      <label for="c-gmodel">Modelo de Gemini</label><input id="c-gmodel" type="text" value="${esc(cfg.gmodel)}"></div>
+      <label for="c-gmodel">Modelo de Gemini ("auto" = el más nuevo y potente disponible)</label><input id="c-gmodel" type="text" value="${esc(cfg.gmodel)}"></div>
       <div id="box-claude" class="${cfg.ia === "claude" ? "" : "hide"}">
       <label for="c-ckey">Clave de Claude (console.anthropic.com)</label><input id="c-ckey" type="text" class="secret" name="cl-key-field" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore value="${esc(cfg.ckey)}" placeholder="sk-ant-...">
       <label for="c-cmodel">Modelo de Claude</label><input id="c-cmodel" type="text" value="${esc(cfg.cmodel)}"></div>
