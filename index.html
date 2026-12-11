@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1e33">
+<title>Ingreso de equipos</title>
+<style>
+:root{--bg:#f2f5f9;--card:#fff;--ink:#14181f;--soft:#5d6878;--line:#dfe5ee;--pri:#e8436f;--priInk:#fff;--bar:#0b1e33;--barInk:#fff;--ok:#0a8a5a;--okBg:#dbf5ea;--warn:#a3123f;--warnBg:#ffe3ea;--accent:#2b7de9}
+body.boca{--bg:#edf2fb;--line:#c9d6ee;--pri:#f6c600;--priInk:#0b2a5c;--bar:#0b3d91;--barInk:#fff;--ok:#0b3d91;--okBg:#fff3b8;--accent:#0b3d91}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bar);color:var(--barInk);display:flex;align-items:center;gap:10px;padding:12px max(16px,env(safe-area-inset-left));min-height:58px}
+body.boca header{border-bottom:7px solid #f6c600}
+header h1{font-size:19px;margin:0;flex:1}
+header button{background:none;border:0;color:inherit;font-size:22px;min-width:44px;min-height:44px;cursor:pointer;border-radius:10px}
+header img{width:36px;height:36px;border-radius:50%;object-fit:contain;background:#ffffff22}
+main{max-width:640px;margin:0 auto;padding:16px 16px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.btn{display:block;width:100%;min-height:54px;border:0;border-radius:14px;font:700 17px system-ui,sans-serif;cursor:pointer;background:var(--pri);color:var(--priInk);margin-top:10px}
+.btn.sec{background:#fff;color:var(--ink);border:1.5px solid #cfd7e2}
+.btn.wa{background:#25d366;color:#06301a}
+.btn:disabled{opacity:.5;cursor:wait}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+label{display:block;font-size:14px;color:var(--soft);margin:12px 0 4px}
+input,select{width:100%;font:16px system-ui,sans-serif;padding:12px;border-radius:12px;border:1.5px solid #cfd7e2;background:#fff;color:var(--ink);min-height:48px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.muted{color:var(--soft);font-size:14px}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--okBg);color:var(--ok)}
+.tag.warn{background:var(--warnBg);color:var(--warn)}
+.err{color:var(--warn);font-weight:600;font-size:14px;margin:8px 0 0}
+.big{font-size:20px;font-weight:800;line-height:1.25;margin:8px 0 4px;overflow-wrap:anywhere}
+.photo{width:100%;border-radius:14px;max-height:340px;object-fit:contain;background:#1c2430;display:block}
+video{width:100%;border-radius:14px;background:#000;display:block;max-height:340px;object-fit:cover}
+.alt{display:block;width:100%;text-align:left;background:#fff;border:1.5px solid #cfd7e2;border-radius:12px;padding:10px 12px;margin-top:8px;font:15px system-ui,sans-serif;cursor:pointer;color:var(--ink)}
+.alt small{color:var(--soft)}
+.list .it{padding:10px 0;border-top:1px solid var(--line);display:flex;gap:10px;justify-content:space-between}
+.list .it:first-child{border-top:0}
+.qty{display:flex;align-items:center;gap:10px}
+.qty button{width:54px;height:54px;border-radius:14px;border:1.5px solid #cfd7e2;background:#fff;font-size:26px;cursor:pointer;color:var(--ink)}
+.qty input{text-align:center;font-size:28px;font-weight:800}
+.demo{background:#fff3cd;color:#664d03;font-size:14px;padding:8px 12px;border-radius:10px;margin-bottom:12px}
+.hide{display:none!important}
+.spin{display:inline-block;width:18px;height:18px;border:3px solid #cfd7e2;border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite;vertical-align:-3px;margin-right:8px}
+@keyframes s{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<header>
+  <button id="back" class="hide" aria-label="Volver">&#8249;</button>
+  <h1 id="title">Ingreso de equipos</h1>
+  <img id="crest" class="hide" alt="Escudo">
+  <button id="gear" aria-label="Configuración">&#9881;</button>
+</header>
+<main id="app" aria-live="polite"></main>
+<input type="file" id="photoIn" accept="image/*" capture="environment" class="sr" tabindex="-1" aria-hidden="true">
+<input type="file" id="crestIn" accept="image/*" class="sr" tabindex="-1" aria-hidden="true">
+
+<script>
+"use strict";
+/* ===== Airtable: base SNOTEPRO (solo IDs, ningún dato sensible) ===== */
+const AT = {
+  base: "appc86ljBzPx5H7uz",
+  producto: { t: "tblmHsX747SvUkFTR", nombre: "fldpCYfyw0xO3rrDR", stock: "fldEcSqN75RErPVEe", oculto: "fldPUDCbYOs990z6E" },
+  proveedor: { t: "tblha592alXLbJvhN", nombre: "fldtvKLvOMMj3PYV1" },
+  compra: { t: "tblbthPltneIeV58C", producto: "fldDAWN0aaCLPvpwG", fecha: "fldlsOXd0nrht81Bx", unidades: "fld14Gl7EIw27IFeO",
+            precio: "fldpw0LLDdHeCKErV", proveedor: "fldIB1H6OFgf4U3QJ", moneda: "fldqLMFrgizqiC75w" }
+};
+const LS = k => "ingreso." + k;
+const MEM = {};
+const get = (k, d) => { try { const v = localStorage.getItem(LS(k)); return v === null ? d : JSON.parse(v); } catch (e) { return k in MEM ? MEM[k] : d; } };
+const set = (k, v) => { MEM[k] = v; try { localStorage.setItem(LS(k), JSON.stringify(v)); } catch (e) {} };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const $ = id => document.getElementById(id);
+const app = $("app");
+const hoy = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
+const fmtF = s => s ? s.split("-").reverse().join("/") : "";
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+let cfg = get("cfg", { token: "", gkey: "", gmodel: "gemini-2.5-flash", demo: false });
+let S = { scr: "home", photo: null, photoBlob: null, matches: [], sel: null, form: null, err: "", busy: "", lastCode: "", done: null };
+let DATA = { productos: [], proveedores: [], ultima: {}, loadedAt: 0 };
+
+/* ===== Datos de demostración (ficticios) ===== */
+const DEMO = {
+  productos: [
+    { id: "recDEMO1", nombre: "LENOVO V14 G4 IRU - i7-13620H - SSD 512 GB - 16 GB RAM - 14\" FHD - 10 Núcleos", stock: 4 },
+    { id: "recDEMO2", nombre: "LENOVO V14 G4 IRU - i5-13420H - SSD 512 GB - 8 GB RAM - 14\" FHD - 8 Núcleos", stock: 7 },
+    { id: "recDEMO3", nombre: "DELL 15 DC15250 - i5-1334U - 512 GB SSD - 16 GB RAM - 15.6\" FHD Touch- 10 Núcleos", stock: 2 },
+    { id: "recDEMO4", nombre: "MINI PC EJEMPLO FLASH - RYZEN 3 3300U - SSD 128 GB - 8 GB RAM - 4 Núcleos", stock: 9 }
+  ],
+  proveedores: [{ id: "recPA", nombre: "Proveedor A" }, { id: "recPB", nombre: "Proveedor B" }],
+  ultima: { recDEMO1: { proveedor: "recPA", precio: 500, moneda: "Dólares", fecha: "2026-11-26" }, recDEMO2: { proveedor: "recPB", precio: 420, moneda: "Dólares", fecha: "2026-11-18" } }
+};
+
+/* ===== Airtable REST ===== */
+async function at(path, opts = {}) {
+  const r = await fetch("https://api.airtable.com/v0/" + AT.base + "/" + path, {
+    ...opts, headers: { Authorization: "Bearer " + cfg.token, "Content-Type": "application/json", ...(opts.headers || {}) }
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const m = j?.error?.message || j?.error?.type || j?.error || ("HTTP " + r.status); throw new Error(r.status === 401 || r.status === 403 ? "Airtable rechazó el token (revisá permisos y que tenga acceso a SNOTEPRO)." : String(m)); }
+  return j;
+}
+async function listAll(table, fields, extra = "", max = 5000) {
+  let out = [], offset = "";
+  do {
+    const q = new URLSearchParams({ pageSize: "100", returnFieldsByFieldId: "true" });
+    fields.forEach(f => q.append("fields[]", f));
+    if (offset) q.set("offset", offset);
+    const j = await at(table + "?" + q.toString() + extra);
+    out = out.concat(j.records || []); offset = j.offset || "";
+    if (offset) await sleep(220);
+  } while (offset && out.length < max);
+  return out;
+}
+async function cargarDatos(force) {
+  if (cfg.demo) { DATA = { ...DEMO, loadedAt: Date.now() }; return; }
+  const cache = get("data", null);
+  if (!force && cache && Date.now() - cache.loadedAt < 6 * 3600e3) { DATA = cache; return; }
+  const p = AT.producto, v = AT.proveedor, c = AT.compra;
+  const prods = await listAll(p.t, [p.nombre, p.stock, p.oculto]);
+  const provs = await listAll(v.t, [v.nombre]);
+  const sort = "&sort%5B0%5D%5Bfield%5D=" + c.fecha + "&sort%5B0%5D%5Bdirection%5D=desc";
+  const comps = await listAll(c.t, [c.producto, c.proveedor, c.precio, c.moneda, c.fecha], sort, 3000);
+  const ultima = {};
+  for (const r of comps) {
+    const f = r.fields, pid = (f[c.producto] || [])[0];
+    if (pid && !ultima[pid]) ultima[pid] = { proveedor: (f[c.proveedor] || [])[0] || "", precio: f[c.precio] ?? "", moneda: f[c.moneda]?.name || f[c.moneda] || "Dólares", fecha: f[c.fecha] || "" };
+  }
+  DATA = {
+    productos: prods.map(r => ({ id: r.id, nombre: String(r.fields[p.nombre] ?? "").trim(), stock: r.fields[p.stock], oculto: !!r.fields[p.oculto] })).filter(x => x.nombre),
+    proveedores: provs.map(r => ({ id: r.id, nombre: String(r.fields[v.nombre] ?? "").trim() })).filter(x => x.nombre).sort((a, b) => a.nombre.localeCompare(b.nombre)),
+    ultima, loadedAt: Date.now()
+  };
+  set("data", DATA);
+}
+
+/* ===== Búsqueda del modelo (local, sin IA) ===== */
+const norm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+const toks = s => norm(s).split(/[^A-Z0-9]+/).filter(t => t.length > 1 || /\d/.test(t));
+const STOP = new Set(["GB", "RAM", "SSD", "FHD", "NUCLEOS", "DDR4", "DDR5", "SATA", "TECLADO", "TB", "HD", "INTEL", "AMD", "CORE"]);
+function rankear(query) {
+  const qt = [...new Set(toks(query))];
+  if (!qt.length || !DATA.productos.length) return [];
+  const df = {}; const N = DATA.productos.length;
+  const ptok = DATA.productos.map(p => { const s = new Set(toks(p.nombre)); s.forEach(t => df[t] = (df[t] || 0) + 1); return s; });
+  const w = t => (STOP.has(t) ? 0.3 : 1) * Math.log(1 + N / (df[t] || 0.5)) * (t.length >= 5 ? 1.4 : 1);
+  const tot = qt.reduce((a, t) => a + w(t), 0) || 1;
+  return DATA.productos.map((p, i) => {
+    let s = 0; for (const t of qt) if (ptok[i].has(t)) s += w(t);
+    return { p, score: s / tot - (p.oculto ? 0.05 : 0) };
+  }).filter(x => x.score > 0.15).sort((a, b) => b.score - a.score).slice(0, 6);
+}
+
+/* ===== IA (Gemini) para leer la etiqueta ===== */
+async function blobToB64(b) { return new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = ko; r.readAsDataURL(b); }); }
+async function achicar(file) {
+  const u = URL.createObjectURL(file); const im = new Image();
+  await new Promise((ok, ko) => { im.onload = ok; im.onerror = ko; im.src = u; });
+  const k = Math.min(1, 1600 / Math.max(im.width, im.height)); const c = document.createElement("canvas");
+  c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+  URL.revokeObjectURL(u);
+  return await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+}
+async function leerEtiqueta(blob) {
+  if (cfg.demo) { await sleep(1200); return { marca: "LENOVO", modelo: "V14 G4 IRU", part_number: "83A000DEMO", procesador: "i7-13620H", memoria: "16 GB", disco: "512 GB SSD", pantalla: "14", codigos: [] }; }
+  if (!cfg.gkey) throw new Error("Falta la clave de IA en Configuración.");
+  const prompt = 'Sos un asistente de depósito. Mirá la foto de la etiqueta o caja de una notebook / mini PC / PC y devolvé SOLO un JSON con estas claves: {"marca":"","modelo":"","part_number":"","procesador":"","memoria":"","disco":"","pantalla":"","serial":"","codigos":[]} . "modelo" es el nombre comercial (ej: "IdeaPad Slim 3 15IAH8", "V14 G4 IRU"). "part_number" es el P/N, MTM o Product No. "codigos" son los números que veas bajo códigos de barra. Si un dato no se ve, dejalo vacío. No inventes.';
+  const body = { contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: "image/jpeg", data: await blobToB64(blob) } }] }], generationConfig: { responseMimeType: "application/json", temperature: 0 } };
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.gmodel || "gemini-2.5-flash")}:generateContent?key=${encodeURIComponent(cfg.gkey)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error("La IA no respondió: " + (j?.error?.message || ("HTTP " + r.status)));
+  const txt = j?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "{}";
+  try { return JSON.parse(txt.replace(/^```json|```$/g, "").trim()); } catch (e) { return { texto: txt }; }
+}
+
+/* ===== Códigos de barra aprendidos (se guardan en este dispositivo, no en Airtable) ===== */
+const codigos = () => get("codigos", {});
+function buscarCodigo(code) {
+  code = String(code || "").trim().toUpperCase(); if (!code) return null;
+  const pid = codigos()[code];
+  if (pid) { const p = DATA.productos.find(x => x.id === pid); if (p) return [{ p, score: 1, porCodigo: true }]; }
+  const r = rankear(code); return r.length && r[0].score >= 0.9 ? r : null;
+}
+
+/* ===== Ficha ===== */
+function armarFicha(p) {
+  const u = DATA.ultima[p.id] || {};
+  S.sel = p;
+  S.form = { proveedor: u.proveedor || "", precio: u.precio ?? "", moneda: u.moneda || "Dólares", fecha: hoy(), unidades: 1, ultimaFecha: u.fecha || "" };
+  S.err = ""; go("ficha");
+}
+
+/* ===== Pantallas ===== */
+function header(t, back) { $("title").textContent = t; $("back").classList.toggle("hide", !back); $("back").dataset.go = back || ""; }
+function demoBanner() { return cfg.demo ? `<div class="demo">Modo demostración: datos ficticios, no se conecta a Airtable.</div>` : ""; }
+function view() {
+  if (S.scr === "config") {
+    header("Configuración", configurado() ? "home" : "");
+    return `<div class="card"><b>Conexión con Airtable</b>
+      <p class="muted">Usá tu propio token de Airtable (lo creás en airtable.com/create/tokens con permisos <b>data.records:read</b> y <b>data.records:write</b>, solo para la base SNOTEPRO). Queda guardado únicamente en este dispositivo.</p>
+      <label for="c-token">Token de Airtable</label><input id="c-token" type="password" autocomplete="off" value="${esc(cfg.token)}" placeholder="pat...">
+      <label for="c-gkey">Clave de IA (Google Gemini) para leer fotos</label><input id="c-gkey" type="password" autocomplete="off" value="${esc(cfg.gkey)}" placeholder="AIza...">
+      <label for="c-gmodel">Modelo de IA</label><input id="c-gmodel" type="text" value="${esc(cfg.gmodel)}">
+      ${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ""}
+      <button class="btn" data-act="guardar" ${S.busy ? "disabled" : ""}>${S.busy ? `<span class="spin"></span>${esc(S.busy)}` : "Guardar y conectar"}</button>
+      <button class="btn sec" data-act="demo">Probar en modo demostración</button></div>
+      <div class="card"><b>Apariencia</b>
+      <button class="btn sec" data-act="tema">${document.body.classList.contains("boca") ? "Usar tema clásico" : "Usar tema azul y oro"}</button>
+      <button class="btn sec" data-act="escudo">Poner escudo (imagen propia)</button>
+      ${get("escudo", null) ? `<button class="btn sec" data-act="sinescudo">Quitar escudo</button>` : ""}</div>
+      ${configurado() ? `<div class="card"><b>Datos</b><p class="muted">Productos: ${DATA.productos.length} · Proveedores: ${DATA.proveedores.length} · Actualizado: ${DATA.loadedAt ? new Date(DATA.loadedAt).toLocaleString("es-AR") : "-"}</p>
+      <button class="btn sec" data-act="recargar">Actualizar datos de Airtable</button>
+      <button class="btn sec" data-act="olvidar">Borrar códigos de barra aprendidos</button>
+      <button class="btn sec" data-act="salir">Desconectar este dispositivo</button></div>` : ""}`;
+  }
+  if (S.scr === "home") {
+    header("Ingreso de equipos", "");
+    const hist = get("hist", []).slice(0, 8);
+    return demoBanner() + `<div class="card"><b>Nuevo ingreso</b>
+      <label for="code">Escaneá el código de barras del modelo (P/N) o escribilo</label>
+      <input id="code" inputmode="text" autocomplete="off" placeholder="Usá el lector o tipeá y Enter" value="">
+      <button class="btn" data-act="camscan" ${"BarcodeDetector" in window ? "" : "hidden"}>Escanear con la cámara</button>
+      <button class="btn ${"BarcodeDetector" in window ? "sec" : ""}" data-act="foto">Sacar foto de la etiqueta</button>
+      <label for="q">O buscá el modelo a mano</label><input id="q" type="search" autocomplete="off" placeholder="Ej: V14 G4 i7">
+      <div id="qres"></div>
+      ${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ""}</div>
+      <div class="card list"><b>Ingresados en este dispositivo</b>${hist.length ? hist.map(h => `<div class="it"><div><div>${esc(h.nombre)}</div><div class="muted">${esc(h.cuando)} · ✓ Ingresado</div></div><b>+${esc(h.unidades)}</b></div>`).join("") : `<p class="muted">Todavía no hay ingresos.</p>`}</div>`;
+  }
+  if (S.scr === "camscan") {
+    header("Escanear código", "home");
+    return `<div class="card"><video id="vid" playsinline muted></video><p class="muted">Apuntá al código de barras del modelo (P/N o MTM), no al número de serie.</p>${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ""}</div>`;
+  }
+  if (S.scr === "leyendo") {
+    header("Leyendo etiqueta…", "");
+    return `<div class="card">${S.photo ? `<img class="photo" src="${S.photo}" alt="Foto de la etiqueta">` : ""}<p><span class="spin"></span>${esc(S.busy || "Leyendo la etiqueta y buscando el modelo…")}</p></div>`;
+  }
+  if (S.scr === "elegir") {
+    header("¿Cuál es?", "home");
+    return `<div class="card">${S.photo ? `<img class="photo" src="${S.photo}" alt="Foto de la etiqueta">` : ""}
+      ${S.leido ? `<p class="muted">Leído: ${esc([S.leido.marca, S.leido.modelo, S.leido.part_number, S.leido.procesador, S.leido.memoria].filter(Boolean).join(" · ") || "sin datos claros")}</p>` : ""}
+      ${S.matches.length ? `<b>Elegí el modelo correcto</b>${S.matches.map((m, i) => `<button class="alt" data-pick="${i}">${esc(m.p.nombre)}<br><small>Coincidencia ${Math.round(Math.min(1, m.score) * 100)}% · Stock ${esc(m.p.stock ?? "-")}${m.p.oculto ? " · oculto" : ""}</small></button>`).join("")}`
+        : `<p class="tag warn">No encontré el modelo en Productos</p><p class="muted">Si es un modelo nuevo, primero hay que crearlo en Airtable con "Crear Producto". Después volvé y escaneá de nuevo.</p>`}
+      <label for="q2">¿No está? Buscalo a mano</label><input id="q2" type="search" autocomplete="off" placeholder="Ej: V14 G4 i7"><div id="qres2"></div></div>`;
+  }
+  if (S.scr === "ficha") {
+    header("Nueva Compra", "home");
+    const f = S.form, p = S.sel;
+    return demoBanner() + `<div class="card"><span class="tag">${f.ultimaFecha ? "Completado con la última compra (" + esc(fmtF(f.ultimaFecha)) + ")" : "Sin compras anteriores: completá los datos"}</span>
+      <div class="big">${esc(p.nombre)}</div><p class="muted">Stock actual: ${esc(p.stock ?? "-")}</p>
+      ${S.photo ? `<img class="photo" src="${S.photo}" alt="Foto de la etiqueta">` : ""}
+      <label for="f-un">Unidades</label><div class="qty"><button data-q="-1" aria-label="Una menos">&minus;</button><input id="f-un" type="number" inputmode="numeric" min="1" value="${esc(f.unidades)}"><button data-q="1" aria-label="Una más">+</button></div>
+      <label for="f-prov">Proveedor</label><select id="f-prov"><option value="">Elegí el proveedor</option>${DATA.proveedores.map(v => `<option value="${esc(v.id)}"${v.id === f.proveedor ? " selected" : ""}>${esc(v.nombre)}</option>`).join("")}</select>
+      <div class="row2"><div><label for="f-fecha">Fecha</label><input id="f-fecha" type="date" value="${esc(f.fecha)}"></div>
+      <div><label for="f-mon">Moneda compra</label><select id="f-mon">${["Dólares", "Pesos"].map(m => `<option${m === f.moneda ? " selected" : ""}>${m}</option>`).join("")}</select></div></div>
+      <label for="f-pre">Código 1</label><input id="f-pre" type="number" inputmode="decimal" step="0.01" value="${esc(f.precio)}">
+      ${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ""}
+      <button class="btn" data-act="aceptar" ${S.busy ? "disabled" : ""}>${S.busy ? `<span class="spin"></span>${esc(S.busy)}` : "Aceptar y cargar"}</button>
+      <button class="btn sec" data-go="home">Cancelar</button></div>`;
+  }
+  if (S.scr === "listo") {
+    header("Listo", "");
+    const d = S.done;
+    return demoBanner() + `<div class="card"><span class="tag">✓ Ingresado${cfg.demo ? " (demo, no se cargó)" : " en Airtable"}</span>
+      <div class="big">${esc(d.nombre)}</div><p class="muted">+${esc(d.unidades)} unidades · ${esc(d.proveedor)} · ${esc(fmtF(d.fecha))}</p>
+      ${S.photo ? `<img class="photo" src="${S.photo}" alt="Foto de la etiqueta">` : ""}
+      <button class="btn wa" data-act="wa">Enviar a los jefes por WhatsApp</button>
+      <p class="muted">Abre WhatsApp${S.photoBlob && navigator.canShare ? " con la foto y" : " con"} el mensaje: elegís el grupo y enviás.</p>
+      <button class="btn sec" data-go="home">Nuevo ingreso</button></div>`;
+  }
+  return "";
+}
+function go(s) { stopCam(); S.scr = s; app.innerHTML = view(); after(); window.scrollTo(0, 0); }
+function render() { app.innerHTML = view(); after(); }
+function after() {
+  if (S.scr === "home") { const c = $("code"); if (c && matchMedia("(pointer:fine)").matches) c.focus(); }
+  if (S.scr === "camscan") startCam();
+}
+const configurado = () => cfg.demo || !!cfg.token;
+
+/* ===== Cámara con lector de códigos ===== */
+let stream = null, camTimer = null;
+async function startCam() {
+  try {
+    const det = new BarcodeDetector({ formats: ["code_128", "code_39", "ean_13", "ean_8", "upc_a", "upc_e", "qr_code", "data_matrix"] });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    const v = $("vid"); v.srcObject = stream; await v.play();
+    const loop = async () => {
+      if (S.scr !== "camscan") return;
+      try { const r = await det.detect(v); if (r.length) { onCode(r[0].rawValue); return; } } catch (e) {}
+      camTimer = setTimeout(loop, 250);
+    }; loop();
+  } catch (e) { S.err = "No se pudo usar la cámara: " + e.message; render(); }
+}
+function stopCam() { clearTimeout(camTimer); if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
+
+/* ===== Acciones ===== */
+function onCode(code) {
+  code = String(code || "").trim(); if (!code) return;
+  S.lastCode = code.toUpperCase(); S.photo = null; S.photoBlob = null; S.leido = null;
+  const r = buscarCodigo(code);
+  if (r && r[0].porCodigo) { armarFicha(r[0].p); return; }
+  if (r) { S.matches = r; go("elegir"); return; }
+  S.err = `El código ${code} todavía no está asociado a un modelo. Sacale una foto a la etiqueta: la app reconoce el modelo y recuerda este código para la próxima.`;
+  go("home");
+}
+async function onPhoto(file) {
+  S.err = ""; const keepCode = S.lastCode;
+  try {
+    const small = await achicar(file);
+    if (S.photo) URL.revokeObjectURL(S.photo);
+    S.photoBlob = small; S.photo = URL.createObjectURL(small); S.busy = ""; go("leyendo");
+    const L = await leerEtiqueta(small); S.leido = L;
+    const q = [L.marca, L.modelo, L.part_number, L.procesador, L.memoria, L.disco, L.pantalla, ...(L.codigos || []), L.texto].filter(Boolean).join(" ");
+    let r = [];
+    for (const c of [L.part_number, ...(L.codigos || [])]) { const x = buscarCodigo(c); if (x && x[0].porCodigo) { r = x; break; } }
+    if (!r.length) r = rankear(q);
+    S.matches = r; S.lastCode = keepCode || (L.part_number || "").toUpperCase(); go("elegir");
+  } catch (e) { S.err = e.message; go("home"); }
+}
+function pick(m) {
+  if (S.lastCode) { const c = codigos(); c[S.lastCode] = m.p.id; set("codigos", c); }
+  armarFicha(m.p);
+}
+function leerForm() {
+  const f = S.form; f.unidades = parseInt($("f-un").value, 10) || 0; f.proveedor = $("f-prov").value;
+  f.fecha = $("f-fecha").value; f.moneda = $("f-mon").value; f.precio = $("f-pre").value;
+}
+async function aceptar() {
+  leerForm(); const f = S.form;
+  const falta = [f.unidades < 1 && "las unidades", !f.proveedor && "el proveedor", !f.fecha && "la fecha", (f.precio === "" || isNaN(+f.precio)) && "el Código 1"].filter(Boolean);
+  if (falta.length) { S.err = "Falta completar " + falta.join(", ") + "."; render(); return; }
+  S.err = ""; S.busy = "Cargando en Airtable…"; render();
+  try {
+    if (!cfg.demo) {
+      const c = AT.compra;
+      await at(c.t, { method: "POST", body: JSON.stringify({ records: [{ fields: {
+        [c.producto]: [S.sel.id], [c.proveedor]: [f.proveedor], [c.fecha]: f.fecha, [c.unidades]: f.unidades, [c.precio]: +f.precio, [c.moneda]: f.moneda } }] }) });
+      DATA.ultima[S.sel.id] = { proveedor: f.proveedor, precio: +f.precio, moneda: f.moneda, fecha: f.fecha };
+      if (typeof S.sel.stock === "number") S.sel.stock += f.unidades; set("data", DATA);
+    } else await sleep(700);
+    const prov = DATA.proveedores.find(v => v.id === f.proveedor)?.nombre || "";
+    S.done = { nombre: S.sel.nombre, unidades: f.unidades, proveedor: prov, fecha: f.fecha };
+    const h = get("hist", []); h.unshift({ nombre: S.sel.nombre, unidades: f.unidades, cuando: new Date().toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" }) }); set("hist", h.slice(0, 50));
+    S.busy = ""; go("listo");
+  } catch (e) { S.busy = ""; S.err = "No se pudo cargar: " + e.message + " (no se creó nada)."; render(); }
+}
+async function enviarWA() {
+  const d = S.done;
+  const txt = `Ingreso de stock\n${d.nombre}\nUnidades: +${d.unidades}\nProveedor: ${d.proveedor}\nFecha: ${fmtF(d.fecha)}`;
+  if (S.photoBlob && navigator.canShare) {
+    const file = new File([S.photoBlob], "ingreso.jpg", { type: "image/jpeg" });
+    if (navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text: txt }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  }
+  window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank", "noopener");
+}
+function mostrarBusqueda(inputId, outId) {
+  const q = $(inputId).value, out = $(outId); if (!out) return;
+  const r = q.trim().length >= 2 ? rankear(q) : [];
+  S.matches = r;
+  out.innerHTML = r.map((m, i) => `<button class="alt" data-pick="${i}">${esc(m.p.nombre)}<br><small>Stock ${esc(m.p.stock ?? "-")}${m.p.oculto ? " · oculto" : ""}</small></button>`).join("") || (q.trim().length >= 2 ? `<p class="muted">Sin resultados.</p>` : "");
+}
+
+async function guardarConfig() {
+  cfg.token = $("c-token").value.trim(); cfg.gkey = $("c-gkey").value.trim(); cfg.gmodel = $("c-gmodel").value.trim() || "gemini-2.5-flash"; cfg.demo = false;
+  if (!cfg.token) { S.err = "Pegá tu token de Airtable."; render(); return; }
+  set("cfg", cfg); S.err = ""; S.busy = "Leyendo productos y proveedores…"; render();
+  try { await cargarDatos(true); S.busy = ""; go("home"); } catch (e) { S.busy = ""; S.err = e.message; render(); }
+}
+function aplicarTema() {
+  document.body.classList.toggle("boca", !!get("boca", false));
+  const e = get("escudo", null); $("crest").classList.toggle("hide", !e); if (e) $("crest").src = e;
+}
+
+/* ===== Eventos ===== */
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "back" && b.dataset.go) { S.err = ""; go(b.dataset.go); return; }
+  if (b.id === "gear") { S.err = ""; go("config"); return; }
+  if (b.dataset.go) { S.err = ""; go(b.dataset.go); return; }
+  if (b.dataset.pick !== undefined) { pick(S.matches[+b.dataset.pick]); return; }
+  if (b.dataset.q) { const i = $("f-un"); i.value = Math.max(1, (parseInt(i.value, 10) || 0) + +b.dataset.q); return; }
+  const a = b.dataset.act;
+  if (a === "guardar") guardarConfig();
+  if (a === "demo") { cfg.demo = true; set("cfg", cfg); await cargarDatos(true); go("home"); }
+  if (a === "foto") $("photoIn").click();
+  if (a === "camscan") { S.err = ""; go("camscan"); }
+  if (a === "aceptar") aceptar();
+  if (a === "wa") enviarWA();
+  if (a === "tema") { set("boca", !get("boca", false)); aplicarTema(); render(); }
+  if (a === "escudo") $("crestIn").click();
+  if (a === "sinescudo") { set("escudo", null); aplicarTema(); render(); }
+  if (a === "recargar") { S.busy = "Actualizando…"; try { await cargarDatos(true); } catch (er) { S.err = er.message; } S.busy = ""; render(); }
+  if (a === "olvidar") { set("codigos", {}); render(); }
+  if (a === "salir") { cfg = { token: "", gkey: "", gmodel: "gemini-2.5-flash", demo: false }; set("cfg", cfg); set("data", null); DATA = { productos: [], proveedores: [], ultima: {}, loadedAt: 0 }; go("config"); }
+});
+document.addEventListener("keydown", e => {
+  if (e.target.id === "code" && e.key === "Enter") { e.preventDefault(); S.err = ""; onCode(e.target.value); }
+});
+document.addEventListener("input", e => {
+  if (e.target.id === "q") mostrarBusqueda("q", "qres");
+  if (e.target.id === "q2") mostrarBusqueda("q2", "qres2");
+});
+$("photoIn").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) onPhoto(f); });
+$("crestIn").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  const b = await achicar(f); const r = new FileReader();
+  r.onload = () => { set("escudo", r.result); set("boca", true); aplicarTema(); render(); }; r.readAsDataURL(b);
+});
+
+/* ===== Inicio ===== */
+(async () => {
+  aplicarTema();
+  if (!configurado()) { go("config"); return; }
+  try { await cargarDatos(false); go("home"); } catch (e) { S.err = e.message; go("config"); }
+})();
+</script>
+</body>
+</html>
