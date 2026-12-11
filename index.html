@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1e33">
+<meta name="theme-color" content="#0b3d91">
 <title>Ingreso de equipos</title>
 <style>
 :root{--bg:#f2f5f9;--card:#fff;--ink:#14181f;--soft:#5d6878;--line:#dfe5ee;--pri:#e8436f;--priInk:#fff;--bar:#0b1e33;--barInk:#fff;--ok:#0a8a5a;--okBg:#dbf5ea;--warn:#a3123f;--warnBg:#ffe3ea;--accent:#2b7de9}
@@ -48,7 +48,7 @@ video{width:100%;border-radius:14px;background:#000;display:block;max-height:340
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
 </head>
-<body>
+<body class="boca">
 <header>
   <button id="back" class="hide" aria-label="Volver">&#8249;</button>
   <h1 id="title">Ingreso de equipos</h1>
@@ -439,7 +439,7 @@ async function guardarConfig() {
   try { await cargarDatos(true); S.busy = ""; go("home"); } catch (e) { S.busy = ""; S.err = e.message; render(); }
 }
 function aplicarTema() {
-  document.body.classList.toggle("boca", !!get("boca", false));
+  document.body.classList.toggle("boca", !!get("boca", true));
   const e = get("escudo", null); $("crest").classList.toggle("hide", !e); if (e) $("crest").src = e;
 }
 
@@ -458,7 +458,7 @@ document.addEventListener("click", async e => {
   if (a === "camscan") { S.err = ""; go("camscan"); }
   if (a === "aceptar") aceptar();
   if (a === "wa") enviarWA();
-  if (a === "tema") { set("boca", !get("boca", false)); aplicarTema(); render(); }
+  if (a === "tema") { set("boca", !get("boca", true)); aplicarTema(); render(); }
   if (a === "escudo") $("crestIn").click();
   if (a === "sinescudo") { set("escudo", null); aplicarTema(); render(); }
   if (a === "recargar") { S.busy = "Actualizando…"; try { await cargarDatos(true); } catch (er) { S.err = er.message; } S.busy = ""; render(); }
